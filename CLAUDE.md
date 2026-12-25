@@ -23,5 +23,6 @@ Shared knowledge base (not in this repository, in French): `../BaseC64/`. On-scr
   When it falls hard (`topw`) clouds and sun melt into the sky and give their sprites to the top row: `irq_b` has two timings, `dry` and `wet`.
 - Sprite 5 is the bird (`bird` in `logic.asm`), multicolour with **fixed colours** (changing them looked odd), Y between 139 and 160 only;
   it goes from the left to three quarters of the screen and back (X 50 to 249, 41 s).
+- `tools/flicker.py` and `tools/screenshots.py` are local test tools, not in the repository.
 - `tools/flicker.py folder frames [ntsc] [var=value]` compares consecutive frames: a line listed many times flickers (once = a normal change of colour).
 - Tests: `tools/screenshots.py folder n pause [ntsc]`; `late` and `late_irq` must stay 0; `maxa` < 82 at 60 Hz (< 131 at 50 Hz).
