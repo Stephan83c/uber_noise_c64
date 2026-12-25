@@ -143,29 +143,46 @@ irq_a:  pha
         sta $d022
         lda regs+5
         sta $d023
-        // sprites of the top: 0-1 clouds, 2 sun or moon, 3-4 snow; 5-7 wait for the hills
-        lda #52
+        // sprites of the top: 0-1 clouds, 2 sun or moon (or weather when it rains or snows hard), 5 bird, others weather
+        lda #51
+        sta $d007
+        sta $d009
+        sta $d00d
+        sta $d00f
+        lda birdy
+        sta $d00b
+        lda birdx
+        sta $d00a
+        lda topw
+        sta topn                        // the same choice for the whole frame
+        beq !clear+
+        lda #51
+        sta $d001
+        sta $d003
+        sta $d005
+        lda #$df
+        sta $d017
+        sta $d01d
+        lda wcolor
+        sta $d027
+        sta $d028
+        sta $d029
+        jmp !top+
+!clear: lda #52
         sta $d001
         lda #59
         sta $d003
         lda #55
         sta $d005
-        lda #51
-        sta $d007
-        sta $d009
-        lda #141
-        sta $d00b
-        sta $d00d
-        sta $d00f
         lda cxl
         sta $d000
         lda cxl+1
         sta $d002
         lda sunh
         sta $d004
-        lda #$f8
+        lda #$d8
         sta $d017
-        lda #$fb
+        lda #$db
         sta $d01d
         lda #112
         sta SCR+$3f8
@@ -178,7 +195,11 @@ irq_a:  pha
         sta $d028
         lda sunc
         sta $d029
+!top:
         inc frame
+        lda #$ff                        // all of them, always: see raster.asm
+        sta $d015
+        jsr weather                     // first: nothing of the sky moves while it is on screen
         lda #0
         sta shifted
         // ground: 1 pixel per frame
@@ -223,7 +244,7 @@ irq_a:  pha
         jmp !done+
 !late:  inc fine+F
         inc late
-!done:  jsr weather
+!done:
         lda shifted
         bne !+
         jsr repaint
@@ -249,172 +270,6 @@ irq_a:  pha
         sta maxa
 !:      jmp irq_end
 
-// ---- line 70: sky colours, then the seam between mountains and hills
-irq_b:  pha
-        txa
-        pha
-        tya
-        pha
-        lda #$ff
-        sta $d019
-        ldx #72
-        lda $d012
-        cmp #72
-        bcc !+
-        inc late_irq
-        tax
-        inx
-        inx
-!:
-!l:     lda skycur,x
-        cmp skycur-1,x                  // same colour: no write (each one can leave a grey dot)
-        beq !same+
-!w:     cpx $d012
-        bne !w-
-        sta $d021
-!same:  inx
-        cpx #85
-        bcc !l-
-        lda #85
-!w:     cmp $d012
-        bne !w-
-        // lines 85-90: a single colour. Clouds and sun are over: the snow takes their sprites
-        lda wxl
-        sta $d000
-        lda wxl+1
-        sta $d002
-        lda wxl+2
-        sta $d004
-        lda wmsb
-        sta $d010
-        lda wmask
-        sta $d015
-        lda #93
-        sta $d001
-        sta $d003
-        sta $d005
-        sta $d007
-        sta $d009
-        lda #$ff
-        sta $d017
-        sta $d01d
-        lda wptr
-        sta SCR+$3f8
-        lda wptr+1
-        sta SCR+$3f9
-        lda wptr+2
-        sta SCR+$3fa
-        lda wcolor
-        sta $d027
-        sta $d028
-        sta $d029
-        lda #$10
-        ora fine+F
-        sta $d016
-        ldx #91
-!l:     lda skycur,x
-        cmp skycur-1,x                  // same colour: no write (each one can leave a grey dot)
-        beq !same+
-!w:     cpx $d012
-        bne !w-
-        sta $d021
-!same:  inx
-        cpx #113
-        bcc !l-
-        lda #112
-!w:     cmp $d012
-        bne !w-
-        lda #141                        // the row above has started: next row
-        sta $d001
-        sta $d003
-        sta $d005
-        sta $d007
-        sta $d009
-!l:     lda skycur,x
-        cmp skycur-1,x                  // same colour: no write (each one can leave a grey dot)
-        beq !same+
-!w:     cpx $d012
-        bne !w-
-        sta $d021
-!same:  inx
-        cpx #139
-        bcc !l-
-        lda #138
-!w:     cmp $d012
-        bne !w-
-        // line 138: only haze on both sides of the seam; $D018 must change in the border
-        lda #$10
-        ora fine+M
-        tax
-        lda #$62
-        ldy regs+2
-        .fill 15, NOP
-        nop
-        sta $d018
-        stx $d016
-        sty $d022
-        lda regs+3
-        sta $d023
-        lda #183
-        sta $d012
-        lda #<irq_c
-        sta $fffe
-        lda #>irq_c
-        sta $ffff
-        lda #$ff                        // forget a request raised while waiting: otherwise a late interrupt
-        sta $d019                       // makes them follow one another for ever and the main loop starves
-        jsr shift_mid16
-        jmp irq_end
-
-// ---- line 183: seam between hills and ground, then music
-irq_c:  pha
-        txa
-        pha
-        tya
-        pha
-        lda #$ff
-        sta $d019
-        lda #188
-        .for (var i=0;i<8;i++) sta $d001+2*i
-        lda #$10
-        ora fine+G
-        tax
-        ldy regs+3                      // the base of the hills is the background of the ground
-        lda #186
-!:      cmp $d012
-        bne !-
-        lda regs
-        sta i0
-        lda #$60
-        .fill 20, NOP
-        sta $d018
-        sty $d021
-        stx $d016
-        ldy i0
-        sty $d022
-        lda regs+1
-        sta $d023
-        lda #191
-!:      cmp $d012
-        bne !-
-        lda #230
-        .for (var i=0;i<8;i++) sta $d001+2*i
-        lda #251                        // set now: if the music ends late the interrupt is not lost
-        sta $d012
-        lda #<irq_a
-        sta $fffe
-        lda #>irq_a
-        sta $ffff
-        lda #$ff                        // forget a request raised while waiting: otherwise a late interrupt
-        sta $d019                       // makes them follow one another for ever and the main loop starves
-        jsr shift_ground67
-        jsr mus_irq
-        jsr scan_keys
-        lda $d012
-        cmp maxc
-        bcc !+
-        sta maxc
-!:
 irq_end: pla
         tay
         pla
@@ -476,6 +331,18 @@ repaint: {
 
 // ---- snow, rain, clouds, sun
 weather: {
+        lda frame                       // wind: every 2 frames, but one later when the ground is about to be shifted (busy frame)
+        lsr
+        bcs !+
+        inc wowed
+!:      ldy #0
+        lda fine+G
+        beq !+
+        lda wowed
+        beq !+
+        dec wowed
+        iny
+!:      sty wnow
         ldx #7
 !l:     lda wtype
         bne !rain+
@@ -507,20 +374,25 @@ weather: {
         clc
         adc #137
         sta wptr,x
-!x:     lda frame
-        lsr
-        bcs !next+
-        lda wxl,x                       // wind
+!x:     lda wnow
+        beq !next+
+        lda wxl,x                       // wind. From 335 down to -16: out of sight on both sides
         bne !dec+
         lda wxh,x
         bne !dech+
-        lda #1                          // 0 -> 376: out of sight on the right
-        sta wxh,x
-        lda #121
+        inc wxh,x                       // -1
+        lda wleft
         sta wxl,x
-        bne !dec+
+        bne !next+
 !dech:  dec wxh,x
 !dec:   dec wxl,x
+        lda wxl,x
+        cmp wend
+        bne !next+
+        lda wxh,x
+        beq !next+
+        lda #<335
+        sta wxl,x
 !next:  dex
         bpl !l-
         lda #0
@@ -531,16 +403,29 @@ weather: {
         dex
         bpl !-
         lda i0
+        and #$df                        // sprite 5 is the bird
         sta wmsb
-        .for (var i=3;i<8;i++) {
+        .for (var i=3;i<8;i++) .if (i!=5) {
         lda wxl+i
         sta $d000+2*i
         lda wptr+i
+        ora whide+i
         sta SCR+$3f8+i
         }
         lda wcolor
-        .for (var i=3;i<8;i++) sta $d027+i
-        // clouds: 1 pixel every 4 or 8 frames
+        .for (var i=3;i<8;i++) .if (i!=5) sta $d027+i
+        lda birdp
+        sta SCR+$3f8+5
+        lda topn
+        beq !+
+        .for (var i=0;i<3;i++) {
+        lda wxl+i
+        sta $d000+2*i
+        lda wptr+i
+        ora whide+i
+        sta SCR+$3f8+i
+        }
+!:      // clouds: 1 pixel every 4 or 8 frames
         lda frame
         and #3
         bne !c1+
@@ -551,8 +436,10 @@ weather: {
         bne !c1+
         ldx #1
         jsr cloud
-!c1:    // $D010 and $D015 of the top
+!c1:    // $D010 of the top
         lda wmsb
+        ldx topn
+        bne !m+
         and #$f8
         ldx cxh
         beq !+
@@ -563,11 +450,8 @@ weather: {
 !:      ldx sunm
         beq !+
         ora #4
-!:      sta $d010
-        lda wmask
-        and #$f8
-        ora #7
-        sta $d015
+!:
+!m:     sta $d010
         rts
 cloud:  lda cxl,x
         bne !dec+

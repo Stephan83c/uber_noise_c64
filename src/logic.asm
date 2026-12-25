@@ -102,6 +102,15 @@ init: {
         dex
         bpl !-
         // weather sprites: spread out
+        ldy #247
+        lda is_pal
+        bne !+
+        ldy #255
+!:      sty wleft
+        tya
+        sec
+        sbc #16
+        sta wend
         ldx #7
 !:      lda wx0,x
         sta wxl,x
@@ -110,8 +119,14 @@ init: {
         jsr rand
         and #15
         sta wph,x
+        lda #$ff
+        sta whide,x
         dex
         bpl !-
+        inc birdt
+        lda #50
+        sta birdx
+        jsr bird
         jsr rand
         sta cxl
         jsr rand
@@ -146,8 +161,72 @@ init_colors: {
         rts
 }
 
+// ---- the bird: flaps, glides, drifts slowly. It must stay between lines 139 and 181, away from the two seams
+bird: {
+        dec birdt
+        bne !drift+
+        ldx birdi
+        inx
+        lda bird_pos,x
+        bpl !+
+        ldx #0
+        jsr rand                        // from time to time, a second series of flaps without gliding
+        and #3
+        bne !g+
+        ldx #6
+!g:     lda bird_pos,x
+!:      stx birdi
+        clc
+        adc #(spr_bird0-$4000)/64
+        sta birdp
+        lda bird_len,x
+        sta birdt
+!drift: lda seen
+        and #3
+        bne !+
+        inc birds
+!:      lda birds
+        and #63
+        tax
+        lda bird_sin,x
+        clc
+        adc #139
+        ldx birdi                       // the body rises when the wings go down
+        clc
+        adc bird_dy,x
+        sta birdy
+        // forward to three quarters of the screen (X 50 to 249), then back: 41 seconds, speed in 1/256 pixel
+        lda seen
+        and #7
+        bne !+
+        inc birdw
+!:      ldx birdw
+        bmi !back+
+        lda birdxl
+        clc
+        adc bird_v,x
+        sta birdxl
+        bcc !+
+        inc birdx
+!:      rts
+!back:  lda birdxl
+        sec
+        sbc bird_v-128,x
+        sta birdxl
+        bcs !+
+        dec birdx
+!:
+        rts
+}
+bird_pos: .byte 0,1,2,3,4,5, 0,1,2,3,4,5, 0,1,2,3,4,5, 1, 255
+bird_len: .byte 5,3,3,3,5,4, 5,3,3,3,5,4, 5,3,3,3,5,4, 26
+bird_dy:  .byte 2,2,1,0,0,1, 2,2,1,0,0,1, 2,2,1,0,0,1, 1
+bird_sin: .fill 64, round(3+3*sin(toRadians(i*360/64)))
+bird_v:   .fill 128, round(78*sin(toRadians((i+0.5)*180/128)))
+
 logic: {
         jsr sun
+        jsr bird
         // time of day
         lda ptime
         bne !+
@@ -261,7 +340,11 @@ sun: {
         bne !set+
 !:      lda wwant                       // pale sun behind the clouds
         beq !+
+        lda wcount
+        cmp #4
         lda #15
+        bcc !set+
+        lda skycur+72
         bne !set+
 !:      lda sun_colors,x
 !set:   sta sunc
@@ -299,15 +382,15 @@ sky_step: {
         iny
 copy:   cpy #83
         bcc !+
-        cpy #92
+        cpy #94
         bcs !+
-        lda (lp),y                      // lines 83-91 change together
+        lda (lp),y                      // lines 83-93 change together
         ldy #83
 !l:     sta skycur,y
         iny
-        cpy #92
+        cpy #94
         bne !l-
-        dey                             // 91: the caller may go on with line 92
+        dey                             // the caller may go on with the next line
         rts
 !:      cpy #133
         bcs !haze+
@@ -421,6 +504,15 @@ weather_step: {
 !set:   ldx wcount
         lda wmasks,x
         sta wmask
+        ldy #0                          // hidden sprites: image 255, blank
+!:      lsr wmask
+        lda #0
+        bcs !v+
+        lda #$ff
+!v:     sta whide,y
+        iny
+        cpy #8
+        bne !-
         ldx phase
         lda wtype
         beq !+
@@ -434,6 +526,17 @@ weather_step: {
         bne !s+
 !:      lda cloud_colors,x
 !s:     sta cloudc
+        ldy #0                          // clouds and sun melt into the overcast sky, then leave their sprites
+        lda wcount
+        cmp #4
+        bcc !+
+        lda skycur+72
+        sta cloudc
+        lda wcount
+        cmp #6
+        bcc !+
+        iny
+!:      sty topw
         rts
 last_biome: .byte 255
 }
@@ -449,9 +552,9 @@ cloud_colors: .byte 1,10,11,10
 cloud_grey: .byte 15,12,11,12
 snow_colors: .byte 1,1,15,1
 rain_colors: .byte 14,14,14,14
-wmasks: .byte $00,$20,$28,$a8,$aa,$ba,$fa,$fb,$ff
-wx0:    .byte <30,<94,<158,<222,<286,<62,<190,<330
-wx1:    .byte 0,0,0,0,1,0,0,1
+wmasks: .byte $00,$00,$08,$88,$8a,$9a,$da,$db,$df        // sprite 5 is the bird
+wx0:    .byte <35,<185,<285,<85,<235,0,<135,<335     // 7 columns of 48 pixels, 50 apart
+wx1:    .byte 0,0,1,0,0,0,0,1
 // $D022, $D023 of the ground, of the hills, of the mountains
 biome_regs:
         .byte 0,15,  0,12,  11,12        // snow

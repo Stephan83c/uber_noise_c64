@@ -92,7 +92,8 @@ def sky(cols, ends, w=9):                     # bands of colour, each border mix
             if 0 <= y - e < w: t[y] = cols[i + ("001010111"[(y - e) * 9 // w] == "1")]
     for y in range(64, 73): t[y] = cols[0]
     for y in range(133, 256): t[y] = cols[-1]
-    for y in range(83, 92): t[y] = t[83]      # sprites and $D016 are changed there
+    for y in range(73, 77): t[y] = t[72]      # the interrupt locks on the beam
+    for y in range(83, 94): t[y] = t[83]      # sprites and $D016 are changed there
     for y in range(67, 139, 8): t[y + 1] = t[y]
     return t
 SKY = [sky([14, 3, 15], [93, 118]),            # day
@@ -130,6 +131,19 @@ fl = [(2, 1), (9, 5), (17, 3), (21, 11), (5, 13), (13, 16), (19, 18)]
 for p in range(21): emit(f"spr_snow{p}", sprite(lambda x, y: any(x == a and y == (b + p) % 21 for a, b in fl)))
 rn = [(3, 2), (11, 8), (19, 14), (7, 17), (15, 0), (22, 6), (1, 12)]
 for p in range(21): emit(f"spr_rain{p}", sprite(lambda x, y: any(x == a and (y - b - p) % 21 < 4 for a, b in rn)))
+# bird seen from the side, flying to the right: 6 positions of the wings. W white, D dark (wing tips, belly), O orange (beak).
+# Its colours never change; the dark edges keep it visible on a light haze
+BODY = {8: "........WW..", 9: "WW.WWWWWWDOO", 10: ".WWWWWWWWWO.", 11: "..DWWWWWDD..", 12: "....DDDD...."}
+WINGS = [
+    {1: ".DD.........", 2: "..DD........", 3: "..DWW.......", 4: "...WWW......", 5: "...DWWW.....", 6: "....WWWW....", 7: "....DWWW....", 8: ".....DWWWW.."},
+    {4: "DDD.........", 5: ".DDWW.......", 6: "..DWWWW.....", 7: "...DWWWW....", 8: "....DDWWWW.."},
+    {6: "DDD.........", 7: ".DDWWWW.....", 8: "...DDWWWWW.."},
+    {10: ".WWWDDDWWWO.", 11: "..DWWWWDDD..", 12: ".DDWWWDDD...", 13: "DDDDD......."},
+    {10: ".WWWDDDWWWO.", 11: "..DDWWWDDD..", 12: "...DWWWDD...", 13: "...DWWW.....", 14: "..DWWW......", 15: "..DWW.......", 16: ".DDW........", 17: ".DD........."},
+    {10: ".WWWDDDWWWO.", 11: "..DWWWWDDD..", 12: "..DWWWDDD...", 13: ".DDWW.......", 14: "DDD........."}]
+for n, w in enumerate(WINGS):
+    rows = [{**BODY, **w}.get(y, "." * 12) for y in range(21)]
+    emit(f"spr_bird{n}", [sum(".DWO".index(r[x * 4 + i]) << (6 - 2 * i) for i in range(4)) for r in rows for x in range(3)] + [0])
 out.append('.pc = $2e00 "Sprites of the first page"')
 def house_px(x, y):
     if y < 10: return abs(x - 11.5) <= y * 1.15 + 1 or (16 <= x <= 18 and y > 1)

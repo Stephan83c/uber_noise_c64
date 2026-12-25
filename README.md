@@ -27,6 +27,7 @@ PAL (50 Hz) and NTSC (60 Hz) are detected at start. The 50 Hz version was tested
 - **Three scrolling planes**, each with its own hardware scroll and its own character set, drawn column by column just before they show.
   Mist hides the seams.
 - **Weather and sky**: snow and rain in multiplexed sprites, raster gradients, sun, moon, stars, houses whose windows light up in the evening.
+- **A traveller**: a bird flaps its wings, flies ahead and drops back while the world goes by.
 - **Music** composed by the program: bass, harp and flute with an echo.
 
 ## Build

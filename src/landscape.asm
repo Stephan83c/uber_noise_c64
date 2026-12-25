@@ -4,9 +4,9 @@
 // column just before it comes in on the right). The seams are hidden in lines of a single colour.
 // What is on screen never changes shape. Made with the help of Claude.
 //============================================================================
-// $0801 code   $2E00-$3FFF first page   $4000 ground charset  $4800 hills  $5000 mountains  $5800 screen  $5C00 sprites
+// $0801 code   $2E00-$3FFF first page   $4000 ground charset  $4800 hills  $5000 mountains  $5800 screen  $5C00 sprites   $6A00 sky and seams
 // $8000 trees, skies   $A800 scrolling, interrupts   $E000 variables   $01 = $35
-// Raster: 251 scroll + sprites, 70-138 sky and first seam, 183 second seam + music
+// Raster: 251 scroll + sprites, 70-138 sky and first seam, 180 second seam + music
 .encoding "screencode_upper"
 .const SEED=$cff0
 .const SCR=$5800
@@ -110,7 +110,14 @@ wxl:    .fill 8,0
 wxh:    .fill 8,0
 wph:    .fill 8,0
 wptr:   .fill 8,0
+whide:  .fill 8,0               // $FF: sprite hidden
 wmsb:   .byte 0
+wleft:  .byte 0                 // low byte of X = -1: 503 at 50 Hz, 511 at 60 Hz
+wend:   .byte 0                 // X = -17
+wowed:  .byte 0                 // steps of wind still to do
+wnow:   .byte 0
+topw:   .byte 0                 // 1: rain or snow also takes the sprites of the clouds and of the sun
+topn:   .byte 0                 // the same, for this frame
 cxl:    .fill 2,0
 cxh:    .fill 2,0
 sunl:   .byte 0
@@ -119,6 +126,14 @@ sunh:   .byte 0
 sunp:   .byte 0
 sunc:   .byte 0
 cloudc: .byte 0
+birdx:  .byte 0                 // the traveller: a bird on the left, sprite 5
+birdxl: .byte 0
+birdw:  .byte 0                 // place in the journey
+birdy:  .byte 0
+birdp:  .byte 0
+birdt:  .byte 0                 // frames left in this position of the wings
+birdi:  .byte 0                 // place in the list of positions
+birds:  .byte 0                 // place in the slow drift
 stari:  .byte 0
 row67:  .byte 0
 row16:  .byte 0
@@ -157,6 +172,7 @@ start:  sei
         lda #0
         sta $d011
         sta $d015
+        sta $d01c
         sta $d020
         sta $d021
         sta $d01a
@@ -204,7 +220,14 @@ start:  sei
         lda #0
         sta frame
         sta seen
+        lda #$20                        // the bird, sprite 5, is the only one in multicolour: white, dark grey, orange
         sta $d01c
+        lda #1
+        sta $d027+5
+        lda #11
+        sta $d025
+        lda #8
+        sta $d026
         lda #<irq_a
         sta $fffe
         lda #>irq_a
@@ -250,7 +273,12 @@ nmi:    rti
 .pc = $3800 "First page"
 #import "intro.asm"
 #import "landscape_data.asm"
-.errorif * > $7fff, "sprites too long"
+.errorif * > $6a00, "sprites too long"
+.pc = $6a00 "Raster"
+#import "raster.asm"
+.errorif * > $7fc0, "raster too long"
+.pc = $7fc0 "Blank sprite"
+        .fill 64,0
 .pc = $a800 "Display"
 .errorif trees_end > $a800, "trees too long"
 #import "display.asm"
